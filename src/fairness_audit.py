@@ -64,3 +64,42 @@ def compute_group_metrics(y_true, y_pred, sensitive: pd.DataFrame) -> pd.DataFra
                          "accuracy": float(vals["accuracy"]),
                          "tpr": float(vals["tpr"]), "fpr": float(vals["fpr"])})
     return pd.DataFrame(rows)
+
+
+def summarize_disparities(y_true, y_pred, sensitive: pd.DataFrame,
+                          threshold: float = FOUR_FIFTHS_THRESHOLD,
+                          min_group_size: int = MIN_GROUP_SIZE) -> pd.DataFrame:
+    """Synthèse des écarts d'équité par attribut sensible.
+
+    - demographic_parity_difference / ratio : écart et rapport des taux de sélection ;
+    - equalized_odds_difference : plus grand écart de TPR ou de FPR entre groupes ;
+    - label_rate_gap : écart des taux d'emploi *réels*, pour distinguer ce qui vient
+      des données de ce qui est introduit par le modèle ;
+    - fails_four_fifths : True si demographic_parity_ratio < seuil (0,8) ;
+    - small_groups : True si un groupe compte moins de `min_group_size` individus.
+    """
+    from fairlearn.metrics import (demographic_parity_difference, demographic_parity_ratio,
+                                   equalized_odds_difference)
+
+    y_true = pd.Series(list(y_true)).reset_index(drop=True)
+    y_pred = pd.Series(list(y_pred)).reset_index(drop=True)
+    rows = []
+    for attr in sensitive.columns:
+        sf = sensitive[attr].reset_index(drop=True)
+        sizes = sf.value_counts()
+        if sf.nunique() < 2:
+            continue
+        label_rates = y_true.groupby(sf).mean()
+        dp_ratio = demographic_parity_ratio(y_true, y_pred, sensitive_features=sf)
+        rows.append({
+            "attribut": attr,
+            "n_groupes": int(sf.nunique()),
+            "taille_min_groupe": int(sizes.min()),
+            "demographic_parity_difference": float(demographic_parity_difference(y_true, y_pred, sensitive_features=sf)),
+            "demographic_parity_ratio": float(dp_ratio),
+            "equalized_odds_difference": float(equalized_odds_difference(y_true, y_pred, sensitive_features=sf)),
+            "label_rate_gap": float(label_rates.max() - label_rates.min()),
+            "fails_four_fifths": bool(dp_ratio < threshold),
+            "small_groups": bool(sizes.min() < min_group_size),
+        })
+    return pd.DataFrame(rows)
