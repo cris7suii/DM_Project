@@ -262,3 +262,18 @@ Les captures suivantes, extraites du rapport scientifique, illustrent différent
 ## ⚖️ Audit d'équité Fairlearn
 
 Un audit Fairlearn (parité démographique, règle des 4/5, égalité des chances) est disponible dans `src/fairness_audit.py` : `python src/fairness_audit.py`. Méthode, indicateurs et limites : [`docs/AUDIT_EQUITE_FAIRLEARN.md`](docs/AUDIT_EQUITE_FAIRLEARN.md).
+
+### Résultats de l'audit d'équité
+
+L'audit compare, par sous-groupe, le taux réel d'emploi et le taux prédit par le modèle champion (Linear SVC) sur le jeu de test.
+
+| Attribut | Groupes | Taux prédit | Rapport min/max (règle des 4/5) |
+|---|---|---|---|
+| Genre | Man 54,2 % · NonBinary 50,4 % · Woman 44,7 % | = taux réel | 0,82 |
+| Âge | <35 : 54,3 % · >35 : 52,4 % | = taux réel | 0,97 |
+| Santé mentale | No : 52,8 % · Yes : 56,5 % | = taux réel | 0,93 |
+| Accessibilité | No : 53,5 % · Yes : 56,1 % | = taux réel | 0,95 |
+
+**Conclusion.** Tous les rapports dépassent le seuil de 0,8, mais l'écart de genre (hommes 54,2 % contre femmes 44,7 %) en est proche. Le modèle ne fait aucune erreur sur le jeu de test, donc ses taux prédits sont égaux aux taux réels : ces écarts viennent de l'étiquette `Employed` du jeu de données, pas d'un biais appris par le modèle. Il **reproduit** une disparité existante sans la créer, et ne doit pas servir à trier des candidats.
+
+**Limites.** Le jeu de données ne contient pas l'origine ethnique : le pays sert de proxy (regroupé en 5 pays + « Other »). Les groupes NonBinary (268 individus) et Accessibilité = Yes (428) sont petits, leurs estimations sont peu précises. Les valeurs ci-dessus viennent de `models/fairness.csv` ; les sorties du module Fairlearn (`models/fairness_fairlearn_*.csv`) sont à générer avec `python src/fairness_audit.py` et à ajouter ici.
