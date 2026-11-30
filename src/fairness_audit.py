@@ -103,3 +103,61 @@ def summarize_disparities(y_true, y_pred, sensitive: pd.DataFrame,
             "small_groups": bool(sizes.min() < min_group_size),
         })
     return pd.DataFrame(rows)
+
+
+def prepare_dataframe(raw: pd.DataFrame) -> pd.DataFrame:
+    """Nettoyage minimal identique au notebook 01 (index, doublons, cohérence expérience)."""
+    df = raw.drop(columns=[c for c in raw.columns if c.startswith("Unnamed")], errors="ignore").copy()
+    if "HaveWorkedWith" in df.columns:
+        df["HaveWorkedWith"] = df["HaveWorkedWith"].fillna("")
+    if {"YearsCode", "YearsCodePro"} <= set(df.columns):
+        df["YearsCodePro"] = df[["YearsCode", "YearsCodePro"]].min(axis=1)
+    return df.drop_duplicates().reset_index(drop=True)
+
+
+def run_audit(model, df: pd.DataFrame, target: str = "Employed", test_size: float = 0.2,
+              random_state: int = 42, top_n_countries: int = 5):
+    """Audit complet sur le jeu de test (même découpage stratifié que le notebook 03)."""
+    from sklearn.model_selection import train_test_split
+
+    X = df.drop(columns=[target])
+    y = df[target]
+    _, X_te, _, y_te = train_test_split(X, y, test_size=test_size, stratify=y, random_state=random_state)
+    y_pred = model.predict(X_te)
+    sensitive = build_sensitive_frame(X_te, top_n_countries)
+    return (compute_group_metrics(y_te, y_pred, sensitive),
+            summarize_disparities(y_te, y_pred, sensitive))
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    from pathlib import Path
+
+    import joblib
+
+    root = Path(__file__).resolve().parents[1]
+    sys_path = str(root / "src")
+    import sys
+    if sys_path not in sys.path:
+        sys.path.insert(0, sys_path)
+    import features  # noqa: F401  (nécessaire pour désérialiser le pipeline)
+
+    p = argparse.ArgumentParser(description="Audit d'équité Fairlearn du modèle champion")
+    p.add_argument("--data", default=str(root / "data" / "raw" / "stackoverflow_full.csv"))
+    p.add_argument("--model", default=str(root / "models" / "best_model.pkl"))
+    p.add_argument("--out", default=str(root / "models"))
+    args = p.parse_args(argv)
+    if not Path(args.data).exists():
+        print(f"Données introuvables : {args.data} (voir README, section 2).")
+        return 1
+    df = prepare_dataframe(pd.read_csv(args.data))
+    by_group, summary = run_audit(joblib.load(args.model), df)
+    out = Path(args.out)
+    by_group.to_csv(out / "fairness_fairlearn_groups.csv", index=False)
+    summary.to_csv(out / "fairness_fairlearn_summary.csv", index=False)
+    print(summary.to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
