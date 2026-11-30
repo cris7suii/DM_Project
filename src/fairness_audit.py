@@ -33,3 +33,34 @@ def build_sensitive_frame(df: pd.DataFrame, top_n_countries: int = 5) -> pd.Data
     if COUNTRY_COLUMN in df.columns:
         out[COUNTRY_GROUP_COLUMN] = group_country(df[COUNTRY_COLUMN].astype(str), top_n_countries)
     return out
+
+
+def compute_group_metrics(y_true, y_pred, sensitive: pd.DataFrame) -> pd.DataFrame:
+    """Métriques par sous-groupe (Fairlearn MetricFrame).
+
+    Retourne un tableau long : attribut, groupe, n, taux réel, taux de sélection,
+    accuracy, TPR (rappel) et FPR.
+    """
+    from fairlearn.metrics import (MetricFrame, count, false_positive_rate,
+                                   selection_rate, true_positive_rate)
+    from sklearn.metrics import accuracy_score
+
+    y_true = pd.Series(list(y_true)).reset_index(drop=True)
+    y_pred = pd.Series(list(y_pred)).reset_index(drop=True)
+    if len(y_true) != len(y_pred) or len(y_true) != len(sensitive):
+        raise ValueError("y_true, y_pred et sensitive doivent avoir la même longueur")
+
+    metrics = {"n": count, "selection_rate": selection_rate, "accuracy": accuracy_score,
+               "tpr": true_positive_rate, "fpr": false_positive_rate}
+    rows = []
+    for attr in sensitive.columns:
+        mf = MetricFrame(metrics=metrics, y_true=y_true, y_pred=y_pred,
+                         sensitive_features=sensitive[attr].reset_index(drop=True))
+        label_rate = y_true.groupby(sensitive[attr].reset_index(drop=True)).mean()
+        for group, vals in mf.by_group.iterrows():
+            rows.append({"attribut": attr, "groupe": group, "n": int(vals["n"]),
+                         "taux_reel": float(label_rate[group]),
+                         "taux_selection": float(vals["selection_rate"]),
+                         "accuracy": float(vals["accuracy"]),
+                         "tpr": float(vals["tpr"]), "fpr": float(vals["fpr"])})
+    return pd.DataFrame(rows)
