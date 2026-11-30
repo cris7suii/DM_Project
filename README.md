@@ -258,3 +258,7 @@ Les captures suivantes, extraites du rapport scientifique, illustrent différent
 
 
 ---
+
+## ⚖️ Audit d'équité Fairlearn
+
+Un audit Fairlearn (parité démographique, règle des 4/5, égalité des chances) est disponible dans `src/fairness_audit.py` : `python src/fairness_audit.py`. Méthode, indicateurs et limites : [`docs/AUDIT_EQUITE_FAIRLEARN.md`](docs/AUDIT_EQUITE_FAIRLEARN.md).
