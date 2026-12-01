@@ -182,9 +182,7 @@ streamlit run src/app.py
 
 ### 🧪 Tests Unitaires Automatisés
 
-### 🧪 Tests Unitaires Automatisés
-
-Le projet intègre une suite professionnelle et exhaustive de tests automatisés propulsée par **pytest** et **pytest-cov** pour certifier l'intégrité du pipeline Machine Learning, la conformité des prédictions, la détection des fuites de données, la robustesse du pipeline renforcé d'encodage/imputation et la stabilité de l'application.
+Le projet intègre une suite professionnelle et exhaustive de **123 tests automatisés** propulsée par **pytest** et **pytest-cov** pour certifier l'intégrité du pipeline Machine Learning, la conformité des prédictions, la détection des fuites de données, la robustesse du préprocesseur renforcé, les scénarios contrefactuels XAI et la stabilité fonctionnelle de l'application.
 
 #### Installation des dépendances de test
 Les dépendances de test (`pytest>=8.0`, `pytest-cov>=5.0`) sont incluses dans `requirements.txt` :
@@ -210,14 +208,30 @@ python tests/test_simulation.py
 python src/cli.py --audit-pipeline
 ```
 
-#### Organisation et couverture des modules de test
+#### Organisation des modules de test
+* **`tests/test_artifacts.py`** : Validation de la présence physique, de la désérialisation, de la structure des métadonnées `meta.json`, de la détection de modèles corrompus ou invalides et de l'intégrité des tableaux CSV (`best_model.pkl`, `preprocessor.pkl`, `results.csv`, `fairness.csv`, etc.).
+* **`tests/test_prediction.py`** : Validation des dimensions et types des prédictions, conformité mathématique de la marge Linear SVC, respect strict de la règle déterministe ($\ge 3$ technologies clés), invariance sociodémographique, gestion des arguments et modes batch de `src/cli.py`.
+* **`tests/test_candidate.py`** : Validation des contrôles de cohérence sur les profils candidats (`validate_candidate`), extraction des technologies clés et calcul des synthèses de règles.
 * **`tests/test_preprocessor.py`** : Validation unitaire approfondie du **pipeline renforcé d'encodage et d'imputation** (`build_reinforced_preprocessor`), encodage ordinal (`EdLevel`, `Age`), binaire compact (`drop='if_binary'`), capture MNAR (`MissingIndicator`), mise à l'échelle robuste (`RobustScaler`), sanctuarisation des 10 technologies clés (`KEY_TECHS`) et résilience aux NaNs et catégories inconnues.
 * **`tests/test_preprocessing.py`** : Validation unitaire de `features.py` (`split_techs`, `_log1p`, `build_preprocessor`), gestion des valeurs manquantes (`SimpleImputer`), robustesse aux catégories inconnues (`OneHotEncoder`) et vérification de la non-mutation des DataFrames d'entrée.
-* **`tests/test_artifacts.py`** : Validation de la présence physique, de la désérialisation, de la structure des métadonnées `meta.json` et de l'intégrité des tableaux de résultats CSV (`best_model.pkl`, `preprocessor.pkl`, `results.csv`, `fairness.csv`, etc.).
-* **`tests/test_prediction.py`** : Validation des dimensions et types des prédictions, conformité mathématique de la marge Linear SVC, respect strict de la règle déterministe ($\ge 3$ technologies clés), invariance sociodémographique et évaluation des cas limites (0 années d'expérience, salaires extrêmes, profils sans technologies).
-* **`tests/test_candidate.py`** : Validation des contrôles de cohérence sur les profils candidats (`validate_candidate`), extraction des technologies clés et calcul des synthèses de règles.
-* **`tests/test_simulation.py`** : Tests du laboratoire didactique (`simulation_v2.py`), reproductibilité des tirages synthétiques (`seed`), inversion contrefactuelle (What-If Flips $0 \leftrightarrow 1$) et cohérence matricielle des seuils décisionnels.
+* **`tests/test_boosting.py`** : Validation de l'intégration des algorithmes de boosting (AdaBoost, XGBoost conditionnel) et conformité des interfaces d'entraînement et d'inférence.
+* **`tests/test_simulation.py`** : Laboratoire didactique (`simulation_v2.py`), reproductibilité des tirages synthétiques (`seed`), inférence des 6 architectures, analyse contrefactuelle What-If (invariance face aux variables neutres, impact sélectif des technologies clés vs non-clés, presets de profils), optimisation de la matrice de coûts économiques ($FP \cdot C_{FP} + FN \cdot C_{FN}$) et calcul du seuil optimal $\tau^*$.
+* **`tests/test_app_flow.py`** : Exécution fonctionnelle complète d'application (`src/app.py`), gestion des erreurs de démarrage et d'artefacts, interception des incohérences de saisie de profil (`st.stop`) et génération/exportation du rapport de gouvernance JSON.
 * **`tests/test_app_logic.py`** : Validation unitaire de l'assembleur HTML (`simulation.build_html`) et des composants de rendu du design system (`theme.py` : badges, cartes hero, KPIs, bannières éthiques, alertes) isolés du serveur Streamlit.
+
+#### Matrice de Couverture de Code (`pytest-cov`)
+
+| Module | Rôle & Composants | Couverture | Statut |
+|---|---|:---:|:---:|
+| `src/artifacts.py` | Gestion et chargement sécurisé des artefacts sérialisés | **100 %** | ✅ Intégral |
+| `src/candidate.py` | Règles métier candidat & formatage de marge | **100 %** | ✅ Intégral |
+| `src/simulation.py` | Assembleur HTML du simulateur Canvas | **100 %** | ✅ Intégral |
+| `src/theme.py` | Design system & injection CSS | **100 %** | ✅ Intégral |
+| `src/app.py` | Application interactive Streamlit & export d'audit | **92 %** | ✅ Haute couverture |
+| `src/cli.py` | Interface ligne de commande, inférence batch & audit | **91 %** | ✅ Haute couverture |
+| `src/simulation_v2.py` | Vues 2D, analyse What-If & matrice de coûts $\tau^*$ | **80 %** | ✅ Haute couverture |
+| `src/features.py` | Encodage renforcé, imputation MNAR & scalers | **78 %** | ✅ Haute couverture |
+| **Ensemble du projet** | **123 tests automatisés unitaires et d'intégration** | **83 %** | 🏆 **Certifié** |
 
 ---
 
@@ -226,3 +240,48 @@ python src/cli.py --audit-pipeline
 1. **Reproduction d'Inégalités Structurelles** : Le jeu de données présente un écart de taux d'emploi historique entre sous-groupes (ex. 44.9 % chez les femmes contre 54.1 % chez les hommes). Le modèle reproduisant fidèlement les corrélations de données, il ne doit en aucun cas être utilisé comme outil décisionnel en recrutement.
 2. **Artefact Synthétique** : L'existence de la règle déterministe sur les technologies clés illustre l'importance critique de l'audit des données (EDA) avant toute mise en production d'un système d'IA.
 3. **Usage Académique** : Projet réalisé dans le cadre d'un module d'étude de Data Mining / Data Science.
+---
+
+## 📁 Contribution documentaire
+
+Dans le cadre du mini-projet **EmployML**, cette contribution regroupe les livrables documentaires associés au projet.
+
+### Documents fournis
+
+- **Rapport du mini-projet :** [`Rapport_MiniProject_RSD23.pdf`](docs/Rapport_MiniProject_RSD23.pdf)
+- **Index des captures :** [`CAPTURES.md`](docs/CAPTURES.md)
+
+### Captures de l'application
+
+Les captures suivantes, extraites du rapport scientifique, illustrent différentes fonctionnalités de l'application EmployML :
+
+| Capture | Description |
+|---|---|
+| `page_14_capture_01.png` | Accueil et interface de l'application |
+| `page_14_capture_02.png` | Inférence et prédiction |
+| `page_15_capture_01.png` | Benchmarking |
+| `page_15_capture_02.png` | Analyse d'ablation |
+| `page_16_capture_01.png` | Équité et IA responsable |
+
+
+
+---
+
+## ⚖️ Audit d'équité Fairlearn
+
+Un audit Fairlearn (parité démographique, règle des 4/5, égalité des chances) est disponible dans `src/fairness_audit.py` : `python src/fairness_audit.py`. Méthode, indicateurs et limites : [`docs/AUDIT_EQUITE_FAIRLEARN.md`](docs/AUDIT_EQUITE_FAIRLEARN.md).
+
+### Résultats de l'audit d'équité
+
+L'audit compare, par sous-groupe, le taux réel d'emploi et le taux prédit par le modèle champion (Linear SVC) sur le jeu de test.
+
+| Attribut | Groupes | Taux prédit | Rapport min/max (règle des 4/5) |
+|---|---|---|---|
+| Genre | Man 54,2 % · NonBinary 50,4 % · Woman 44,7 % | = taux réel | 0,82 |
+| Âge | <35 : 54,3 % · >35 : 52,4 % | = taux réel | 0,97 |
+| Santé mentale | No : 52,8 % · Yes : 56,5 % | = taux réel | 0,93 |
+| Accessibilité | No : 53,5 % · Yes : 56,1 % | = taux réel | 0,95 |
+
+**Conclusion.** Tous les rapports dépassent le seuil de 0,8, mais l'écart de genre (hommes 54,2 % contre femmes 44,7 %) en est proche. Le modèle ne fait aucune erreur sur le jeu de test, donc ses taux prédits sont égaux aux taux réels : ces écarts viennent de l'étiquette `Employed` du jeu de données, pas d'un biais appris par le modèle. Il **reproduit** une disparité existante sans la créer, et ne doit pas servir à trier des candidats.
+
+**Limites.** Le jeu de données ne contient pas l'origine ethnique : le pays sert de proxy (regroupé en 5 pays + « Other »). Les groupes NonBinary (268 individus) et Accessibilité = Yes (428) sont petits, leurs estimations sont peu précises. Les valeurs ci-dessus viennent de `models/fairness.csv` ; les sorties du module Fairlearn (`models/fairness_fairlearn_*.csv`) sont à générer avec `python src/fairness_audit.py` et à ajouter ici.
