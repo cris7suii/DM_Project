@@ -56,6 +56,7 @@ DM_Project/
 ├── src/
 │   ├── app.py               # Application Streamlit moderne (9 onglets thématiques, dont Tuning)
 │   ├── cli.py               # Interface CLI d'évaluation unitaire/lot et audit du pipeline
+│   ├── explain.py           # Explicabilité SHAP (contributions locales, importance globale)
 │   ├── features.py          # Pipeline renforcé d'encodage et d'imputation (anti data leakage)
 │   ├── simulation.py        # Assembleur du simulateur HTML/Canvas
 │   ├── simulation_v2.py     # Moteur de simulation didactique Streamlit
@@ -67,6 +68,7 @@ DM_Project/
 ├── tests/
 │   ├── test_simulation.py   # Suite de tests unitaires de la simulation
 │   ├── test_boosting.py     # Tests des onglets AdaBoost / XGBoost et du mini-réglage GridSearchCV
+│   ├── test_explain.py      # Tests d'explicabilité SHAP (additivité, cohérence avec la règle déterministe)
 │   └── test_preprocessor.py # Tests unitaires du pipeline renforcé d'encodage/imputation
 ├── render.yaml              # Configuration de déploiement Cloud Render
 ├── requirements.txt         # Dépendances Python versionnées
@@ -122,6 +124,12 @@ L'application intègre un banc d'essai didactique étendu (`src/simulation_v2.py
 ### Mode 2 : Analyse Contrefactuelle & Sensibilité What-If (Explainable AI)
 * **Exploration Contrefactuelle (Recourse)** : Perturbez en direct les compétences et l'expérience du candidat pour observer les variations de distance à la frontière de décision ($w^T x + b$).
 * **Détection Automatique du Point de Bascule (Flip 0 ➔ 1)** : Identification du chemin le plus court vers l'embauche (ajout minimal de technologies clés) et preuve de la stabilité de la règle déterministe.
+
+### Explicabilité SHAP (onglet **🧠 Explicabilité SHAP**)
+* **Contributions locales** : pour un profil candidat, contribution de chaque variable à la décision (valeurs de Shapley). Propriété d'additivité : $\text{base} + \sum_j \phi_j = f(\mathbf{x})$.
+* **Importance globale** : moyenne des $|\phi_j|$ ; on mesure la part portée par les 10 technologies clés de la règle déterministe.
+* **Modèles** : Linear SVC (`LinearExplainer`), XGBoost / Random Forest / arbre (`TreeExplainer`), autres modèles par approximation `KernelExplainer`.
+* **Tests** : `tests/test_explain.py` vérifie l'additivité et la cohérence des explications avec la règle déterministe.
 
 ### Mode 3 : Seuil Décisionnel & Matrice de Coûts Économiques (Cost-Sensitive Learning)
 * **Tuning Dynamique du Seuil $\tau$** : Ajustement du seuil de coupure de probabilité $\tau \in [0.05, 0.95]$ avec recalcul instantané de la matrice de confusion $2 \times 2$.
