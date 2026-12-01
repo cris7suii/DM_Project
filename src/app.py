@@ -17,8 +17,11 @@ sys.path.append(str(ROOT / "src"))          # nécessaire pour désérialiser sp
 import features  # noqa: E402,F401
 from artifacts import ArtifactLoadError, load_model_and_meta, load_result_csv  # noqa: E402
 from candidate import decision_margin_text, deterministic_rule_summary, validate_candidate  # noqa: E402
+from explain import (  # noqa: E402
+    explain_pipeline, global_importance, key_tech_share, shap_available, top_contributions,
+)
 from simulation import build_html  # noqa: E402
-from simulation_v2 import render_simulation  # noqa: E402
+from simulation_v2 import PERSONAS, _fit_simulation_models, render_simulation  # noqa: E402
 from theme import (  # noqa: E402
     badge, ethical_card, hero, inject_theme, metric_cards,
     page_header, pipeline, result_card, warning_card,
@@ -68,6 +71,7 @@ tabs = st.tabs([
     "🎛️ Tuning & Optimisation",
     "🔎 Analyse d'Ablations",
     "⚖️ Équité & IA Responsable",
+    "🧠 Explicabilité SHAP",
     "🧪 Laboratoire de Simulation",
     "🛠️ Encodage & Imputation",
     "ℹ️ Architecture & À propos"
@@ -401,12 +405,113 @@ with tabs[5]:
             "ils ne démontrent pas qu'un système de recrutement serait équitable."
         )
 
-# ------------------------------------------------------------------ 🧪 Simulation
+# ------------------------------------------------------------------ 🧠 Explicabilité SHAP
+def _persona_row(p: dict) -> pd.DataFrame:
+    return pd.DataFrame([{
+        "Age": p["Age"], "Accessibility": p["Accessibility"], "EdLevel": p["EdLevel"],
+        "Employment": p["Employment"], "Gender": p["Gender"], "MentalHealth": p["MentalHealth"],
+        "MainBranch": p["MainBranch"], "YearsCode": int(p["YearsCode"]), "YearsCodePro": int(p["YearsCodePro"]),
+        "Country": p["Country"], "PreviousSalary": float(p["PreviousSalary"]),
+        "HaveWorkedWith": ";".join(p["techs"]), "ComputerSkills": len(p["techs"]) + int(p["n_other"]),
+    }])
+
+
+def _bar_chart_figure(labels, values, colors, xlabel):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(6, 3.6), facecolor="#0f172a")
+    ax.set_facecolor("#0b1329")
+    ax.barh(range(len(values)), values[::-1], color=colors[::-1], alpha=0.92)
+    ax.set_yticks(range(len(labels)))
+    ax.set_yticklabels(labels[::-1], color="#cbd5e1", fontsize=8)
+    ax.axvline(0, color="white", lw=0.6, alpha=0.5)
+    ax.set_xlabel(xlabel, color="#cbd5e1", fontsize=8)
+    ax.tick_params(colors="#94a3b8", labelsize=8)
+    ax.spines[:].set_color("#334155")
+    fig.tight_layout(pad=0.4)
+    return fig
+
+
 with tabs[6]:
+    page_header(
+        eyebrow="Explicabilité (XAI) · Valeurs de Shapley",
+        title="Explicabilité SHAP des Décisions",
+        description="Contribution de chaque variable à la décision d'un candidat (SHAP) et importance globale du modèle."
+    )
+    if not shap_available():
+        st.warning("Le paquet `shap` n'est pas installé : `pip install shap` (il figure dans requirements.txt).")
+    else:
+        model_options = {
+            "Linear SVC (champion de la simulation)": "svc",
+            "XGBoost": "xgb",
+            "Random Forest": "rf",
+            "Arbre de décision": "tree",
+        }
+        col_s1, col_s2 = st.columns(2, gap="large")
+        model_label = col_s1.selectbox("Modèle à expliquer :", list(model_options), key="shap_model")
+        persona_label = col_s2.selectbox("Profil candidat :", list(PERSONAS), key="shap_persona")
+        st.caption("Les modèles sont ceux de l'onglet Simulation (échantillon de travail). "
+                   "L'explication est calculée à la demande pour garder l'application réactive.")
+
+        if st.button("▶ Calculer l'explication SHAP", key="shap_run"):
+            with st.spinner("Calcul des valeurs de Shapley…"):
+                fitted_sim, X_tr_sim, _, X_te_sim, _ = _fit_simulation_models(True)
+                pipe_sim = fitted_sim.get(model_options[model_label])
+                if pipe_sim is None:
+                    st.session_state["shap_result"] = {"error": "Ce modèle n'est pas disponible dans cet environnement."}
+                else:
+                    cand = _persona_row(PERSONAS[persona_label])
+                    st.session_state["shap_result"] = {
+                        "key": (model_label, persona_label),
+                        "local": explain_pipeline(pipe_sim, X_tr_sim, cand),
+                        "global": explain_pipeline(pipe_sim, X_tr_sim, X_te_sim.head(120)),
+                    }
+
+        result = st.session_state.get("shap_result")
+        if result and "error" in result:
+            st.error(result["error"])
+        elif result and result.get("key") == (model_label, persona_label):
+            local, glob = result["local"], result["global"]
+            out = float(local["output"][0])
+            share = key_tech_share(glob)
+            metric_cards([
+                {"icon": "🎯", "value": "Employé (1)" if out > (0.5 if local["kind"] == "tree_proba" else 0) else "Non employé (0)",
+                 "label": "Décision du modèle", "hint": "Sortie : %+.3f" % out, "tone": "violet"},
+                {"icon": "⚖️", "value": "%+.3f" % local["base"], "label": "Valeur de base", "hint": "Sortie moyenne (référence)", "tone": "indigo"},
+                {"icon": "🔑", "value": f"{share:.0%}", "label": "Poids SHAP des 10 clés", "hint": "Part de l'importance globale", "tone": "green"},
+            ])
+            st.write("")
+            col_l, col_g = st.columns(2, gap="large")
+            with col_l:
+                st.markdown("##### Pourquoi cette décision ? (contributions du candidat)")
+                top = top_contributions(local, 0, 12)
+                st.pyplot(_bar_chart_figure(
+                    top["Variable"].tolist(), top["SHAP"].tolist(),
+                    ["#10b981" if v > 0 else "#f97316" for v in top["SHAP"]],
+                    "Contribution SHAP (vert : vers « employé »)"))
+                st.dataframe(top.round(4), width="stretch", hide_index=True)
+            with col_g:
+                st.markdown("##### Importance globale (|SHAP| moyen)")
+                imp = global_importance(glob, 12)
+                st.pyplot(_bar_chart_figure(
+                    imp["Variable"].tolist(), imp["Importance (|SHAP| moyen)"].tolist(),
+                    ["#6366F1" if k else "#94a3b8" for k in imp["Technologie clé"]],
+                    "Importance moyenne (indigo : technologie clé)"))
+            st.markdown(
+                f"> **Lecture** : base + somme des contributions = sortie du modèle. Les technologies clés de la règle "
+                f"déterministe portent **{share:.0%}** de l'importance globale : SHAP confirme que le modèle retrouve "
+                f"la règle « ≥ 3 technologies clés » et non une mesure d'employabilité réelle."
+            )
+        else:
+            st.info("Choisissez un modèle et un profil, puis cliquez sur **« Calculer l'explication SHAP »**.")
+
+# ------------------------------------------------------------------ 🧪 Simulation
+with tabs[7]:
     render_simulation()
 
 # ------------------------------------------------------------------ 🛠️ Encodage & Imputation
-with tabs[7]:
+with tabs[8]:
     page_header(
         eyebrow="Architecture Méthodologique & Anti-Fuite",
         title="Pipeline Renforcé d'Encodage et d'Imputation",
@@ -485,7 +590,7 @@ with tabs[7]:
         st.write(audit_res["total_features_list"])
 
 # ------------------------------------------------------------------ ℹ️ À propos
-with tabs[8]:
+with tabs[9]:
     page_header(
         eyebrow="Ressources & Gouvernance",
         title="À Propos du Projet EmployML",
